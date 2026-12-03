@@ -14,6 +14,7 @@ const FIELDS=[
   {key:'beta',label:'Beta caseína',aliases:['beta','beta caseina','beta casein','a2','a2 genotype','a2 genotipo']},
   {key:'kappa',label:'Kappa caseína',aliases:['kappa','kappa caseina','kappa casein','k casein']},
   {key:'activo',label:'Activo',aliases:['activo','active','disponible','available','status']},
+  {key:'limitado',label:'Existencia limitada',aliases:['existencia limitada','limitado','limited']},
   {key:'ped',label:'Pedigrí corto',aliases:['pedigri','pedigree','ped','padre x abuelo']},
   {key:'sireName',label:'Sire (nombre completo)',aliases:['sire','sire nombre completo','padre']},
   {key:'damName',label:'Dam (nombre completo)',aliases:['dam','dam nombre completo','madre nombre']},
@@ -28,8 +29,6 @@ const FIELDS=[
   {key:'aaa',label:'aAa',aliases:['aaa']},
   {key:'source',label:'Fuente',aliases:['fuente','source']},
   {key:'sourceUrl',label:'URL de fuente',aliases:['url de fuente','source url']},
-  {key:'foto',label:'URL de foto principal',aliases:['foto','fotografia','photo','image','image url','photo url','url de foto principal']},
-  {key:'fotoAlt',label:'URL de foto (otro ángulo)',aliases:['foto alt','otro angulo','url de foto otro angulo']},
   {key:'milk',label:'Leche PTA (lb)',aliases:['leche','milk','pta leche','pta milk','milk lbs','leche pta lb']},
   {key:'milkR',label:'Confiabilidad leche (%)',aliases:['confiabilidad leche','milk r','milkr']},
   {key:'fat',label:'Grasa PTA',aliases:['grasa','fat','pta grasa','fat lbs','grasa pta']},
@@ -62,6 +61,9 @@ const FIELDS=[
   {key:'sta',label:'STA',aliases:['sta']},
   ...TRAIT_TEMPLATE.map(([label],i)=>({key:`trait_${i}`,label:`Rasgo: ${label}`,aliases:[label,`rasgo ${label}`]})),
 ];
+// Las fotos no se cargan por Excel: estas columnas (de plantillas viejas) se
+// ignoran en vez de guardarse en el expediente genómico.
+const IGNORED_HEADERS=['foto','fotografia','photo','image','image url','photo url','url de foto principal','foto alt','otro angulo','url de foto otro angulo'];
 const DISPONIBILIDAD_MAP={'sexado':'sex','convencional':'conv','sexado convencional':'conv-sex','sexado + convencional':'conv-sex','super convencional':'s-conv','proximamente':'prox'};
 const state={headers:[],rawRows:[],mapping:{},rows:[],errors:[],warnings:[],file:null,mode:'excel'};
 const $=selector=>document.querySelector(selector);
@@ -151,8 +153,9 @@ function normalizeRows(){
   state.rows=state.rawRows.map((row,index)=>{
     const codigo=cleanText(valueAt(row,'codigo'),60).toUpperCase(),nombre=cleanText(valueAt(row,'nombre'),120).toUpperCase();const rowErrors=[];
     if(!codigo)rowErrors.push('Falta código');if(!nombre)rowErrors.push('Falta nombre');if(codigo&&seen.has(codigo))rowErrors.push('Código duplicado');seen.add(codigo);
-    const genomic_data={};state.headers.forEach((header,col)=>{if(!used.has(col)&&cleanText(row[col])!=='')genomic_data[header]=cleanText(row[col],500);});
+    const genomic_data={};state.headers.forEach((header,col)=>{if(!used.has(col)&&!IGNORED_HEADERS.includes(normalize(header))&&cleanText(row[col])!=='')genomic_data[header]=cleanText(row[col],500);});
     const activeRaw=normalize(valueAt(row,'activo'));const activo=!['no','false','0','inactivo','inactive','agotado'].includes(activeRaw);
+    const limitadoRaw=normalize(valueAt(row,'limitado'));const limitado=state.mapping.limitado===''?undefined:['si','yes','true','1','limitado','limitada'].includes(limitadoRaw);
     const disponibilidadRaw=normalize(valueAt(row,'disponibilidad'));const disponibilidad=DISPONIBILIDAD_MAP[disponibilidadRaw]||(['sex','conv','conv-sex','s-conv','prox'].includes(disponibilidadRaw)?disponibilidadRaw:'');
     const traits=TRAIT_TEMPLATE.map(([label,left,right],i)=>{const value=cleanNumber(valueAt(row,`trait_${i}`))??0;return[label,value,left,right,value<0?left:right];});
     const normalized={
@@ -162,7 +165,7 @@ function normalizeRows(){
       raza:cleanText(valueAt(row,'raza'),50)||'Holstein',
       beta:cleanText(valueAt(row,'beta'),20).toUpperCase(),
       kappa:cleanText(valueAt(row,'kappa'),20).toUpperCase(),
-      activo,
+      activo,limitado,
       ped:cleanText(valueAt(row,'ped'),240),
       sireName:cleanText(valueAt(row,'sireName'),200),
       damName:cleanText(valueAt(row,'damName'),200),
@@ -177,8 +180,6 @@ function normalizeRows(){
       aaa:cleanText(valueAt(row,'aaa'),40),
       source:cleanText(valueAt(row,'source'),120),
       sourceUrl:cleanText(valueAt(row,'sourceUrl'),500),
-      foto:cleanText(valueAt(row,'foto'),500),
-      fotoAlt:cleanText(valueAt(row,'fotoAlt'),500),
       milk:cleanNumber(valueAt(row,'milk')),milkR:cleanNumber(valueAt(row,'milkR')),
       fat:cleanNumber(valueAt(row,'fat')),fatPct:cleanNumber(valueAt(row,'fatPct')),
       protein:cleanNumber(valueAt(row,'protein')),proteinPct:cleanNumber(valueAt(row,'proteinPct')),
@@ -258,8 +259,7 @@ $('#downloadTemplate').addEventListener('click',()=>{
     codigo:'100HO12366',nombre:'MAXWELL',nombreRegistrado:'Maxwell-ET',disponibilidad:'Sexado',raza:'Holstein',beta:'A2/A2',kappa:'BB',activo:'Sí',
     ped:'Undertone × Upside × Captain',sireName:'Peak Undertone-ET',damName:'Peak Upside-ET',dam:'Peak Upside-ET VG-86',
     mgd:'Peak Captain Dam-ET',mgs:'Peak Captain-ET',mggs:'Peak Sire Ancestro-ET',mggd:'Peak Dam Ancestro-ET',
-    reg:'US123456789',dob:'03/2024',haplotipos:'HH1F',aaa:'1-2-6-4-5',source:'Catálogo oficial',sourceUrl:'',
-    foto:'',fotoAlt:'',
+    reg:'US123456789',dob:'03/2024',haplotipos:'HH1F',aaa:'1-2-6-4-5',source:'Catálogo oficial',sourceUrl:'',limitado:'No',
     milk:1293,milkR:82,fat:93,fatPct:0.15,protein:60,proteinPct:0.08,tpi:3000,
     nm:955,cm:992,cfp:85,feedSaved:104,rfi:24,msp:1,efi:11.5,gefi:13,daughters:1491,herds:53,
     pl:5.4,dpr:1.2,ccr:1.5,sce:1.7,scs:2.68,mastitis:-0.4,fertIndex:0.1,livability:-1.6,
@@ -267,6 +267,29 @@ $('#downloadTemplate').addEventListener('click',()=>{
   };
   const example=FIELDS.map(field=>field.key.startsWith('trait_')?0:(exampleByKey[field.key]??''));
   const book=XLSX.utils.book_new(),sheet=XLSX.utils.aoa_to_sheet([headers,example]);XLSX.utils.book_append_sheet(book,sheet,'Sementales');XLSX.writeFile(book,'plantilla-sementales-genetica-universal.xlsx');
+});
+const DISPONIBILIDAD_LABELS={sex:'Sexado',conv:'Convencional','conv-sex':'Sexado + Convencional','s-conv':'Súper convencional',prox:'Próximamente'};
+// Exporta todo el catálogo (activos e inactivos) con los mismos encabezados de
+// la plantilla, para que el cliente lo edite y lo vuelva a subir tal cual.
+// Las columnas extra del expediente genómico van al final y regresan igual.
+$('#downloadCatalog').addEventListener('click',()=>{
+  if(!catalogRows.length){alert('El catálogo todavía no ha cargado.');return;}
+  const genomicKeys=[...new Set(catalogRows.flatMap(row=>Object.keys(row.genomic_data||{})))].filter(key=>!IGNORED_HEADERS.includes(normalize(key)));
+  const headers=[...FIELDS.map(field=>field.label),...genomicKeys];
+  const rows=[...catalogRows].sort((a,b)=>(b.activo-a.activo)||String(a.nombre).localeCompare(String(b.nombre),'es')).map(row=>{
+    const values=FIELDS.map(field=>{
+      if(field.key==='activo')return row.activo?'Sí':'No';
+      if(field.key==='limitado')return row.limitado?'Sí':'No';
+      if(field.key==='disponibilidad')return DISPONIBILIDAD_LABELS[row.disponibilidad]||'';
+      if(field.key.startsWith('trait_')){const [label]=TRAIT_TEMPLATE[Number(field.key.slice(6))];const trait=(row.traits||[]).find(item=>normalize(item[0])===normalize(label));return trait?trait[1]:'';}
+      return row[field.key]??'';
+    });
+    return[...values,...genomicKeys.map(key=>row.genomic_data?.[key]??'')];
+  });
+  const sheet=XLSX.utils.aoa_to_sheet([headers,...rows]);
+  sheet['!cols']=headers.map(header=>({wch:Math.min(Math.max(String(header).length+2,10),40)}));
+  const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,sheet,'Sementales');
+  XLSX.writeFile(book,`catalogo-sementales-${new Date().toLocaleDateString('en-CA')}.xlsx`);
 });
 async function uploadFile(codigo,slot,file){
   const form=new FormData();form.append('codigo',codigo);form.append('slot',slot);form.append('file',file);

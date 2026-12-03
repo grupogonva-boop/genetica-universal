@@ -60,11 +60,12 @@ export async function updateSire(env, session, codigoParam, body) {
   return getSire(env, codigoParam);
 }
 
-// Columnas editables por carga masiva (Excel). Se excluyen ancestors_json,
-// fotos_extra_json, ficha_pdf_url y limitado a propósito: esos solo se
-// capturan a mano desde el editor de un semental (no hay columna mapeada
-// en la plantilla de Excel), así que la carga masiva nunca debe pisarlos.
-const BULK_COLUMNS = COLUMNS.filter((c) => !['ancestors_json', 'fotos_extra_json', 'ficha_pdf_url', 'limitado'].includes(c));
+// Columnas editables por carga masiva (Excel o PDF). Se excluyen
+// ancestors_json, fotos_extra_json y ficha_pdf_url a propósito: esos solo se
+// capturan a mano desde el editor de un semental, así que la carga masiva
+// nunca debe pisarlos. foto y limitado sí van, pero si la fila no los trae
+// se conserva lo que ya tenía el semental (el Excel no lleva fotos).
+const BULK_COLUMNS = COLUMNS.filter((c) => !['ancestors_json', 'fotos_extra_json', 'ficha_pdf_url'].includes(c));
 
 export async function bulkUpsertSires(env, session, rows) {
   const seen = new Set();
@@ -74,12 +75,19 @@ export async function bulkUpsertSires(env, session, rows) {
     try { cleaned = cleanFieldSet(input); } catch (error) { const err = new Error(`Fila ${index + 1}: ${error.message}`); err.status = 400; throw err; }
     if (seen.has(cleaned.codigo)) { const err = new Error(`Código duplicado: ${cleaned.codigo}`); err.status = 400; throw err; }
     seen.add(cleaned.codigo);
+    if (input.limitado === undefined || input.limitado === null) cleaned.limitado = null;
     cleanedRows.push(cleaned);
   });
   const now = new Date().toISOString();
   const cols = [...BULK_COLUMNS, 'updated_at', 'updated_by'];
-  const setCols = cols.filter((c) => c !== 'codigo');
-  const sql = `INSERT INTO sires(${cols.join(',')}) VALUES(${cols.map((_, i) => `?${i + 1}`).join(',')}) ON CONFLICT(codigo) DO UPDATE SET ${setCols.map((c) => `${c}=excluded.${c}`).join(',')}`;
+  const param = (c) => `?${cols.indexOf(c) + 1}`;
+  const insertValues = cols.map((c) => (c === 'limitado' ? `COALESCE(${param(c)},0)` : param(c)));
+  const updates = cols.filter((c) => c !== 'codigo').map((c) => {
+    if (c === 'foto') return 'foto=COALESCE(excluded.foto,sires.foto)';
+    if (c === 'limitado') return `limitado=COALESCE(${param(c)},sires.limitado)`;
+    return `${c}=excluded.${c}`;
+  });
+  const sql = `INSERT INTO sires(${cols.join(',')}) VALUES(${insertValues.join(',')}) ON CONFLICT(codigo) DO UPDATE SET ${updates.join(',')}`;
   for (let offset = 0; offset < cleanedRows.length; offset += 50) {
     const statements = cleanedRows.slice(offset, offset + 50).map((row) => {
       const values = { ...row, updated_at: now, updated_by: session.email };
