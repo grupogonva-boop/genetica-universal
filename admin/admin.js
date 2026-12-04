@@ -165,6 +165,10 @@ function normalizeRows(){
   state.rows=state.rawRows.map((row,index)=>{
     const codigo=cleanText(valueAt(row,'codigo'),60).toUpperCase(),nombre=cleanText(valueAt(row,'nombre'),120).toUpperCase();const rowErrors=[];
     if(!codigo)rowErrors.push('Falta código');if(!nombre)rowErrors.push('Falta nombre');if(codigo&&seen.has(codigo))rowErrors.push('Código duplicado');seen.add(codigo);
+    // Un código nuevo con el número de registro de un toro que ya existe casi
+    // siempre es un error de captura (ej. 515H000625 con cero en vez de 515HO00625).
+    const reg=cleanText(valueAt(row,'reg'),60).toUpperCase();
+    if(codigo&&reg&&!catalogRows.some(item=>item.codigo===codigo)){const twin=catalogRows.find(item=>String(item.reg||'').toUpperCase()===reg);if(twin)rowErrors.push(`El registro ${reg} ya pertenece a ${twin.codigo} (${twin.nombre}); revisa el código`);}
     const genomic_data={};state.headers.forEach((header,col)=>{if(!used.has(col)&&!IGNORED_HEADERS.includes(normalize(header))&&!FIELD_LABELS.has(normalize(header))&&cleanText(row[col])!=='')genomic_data[header]=cleanText(row[col],500);});
     const activeRaw=normalize(valueAt(row,'activo'));const activo=!['no','false','0','inactivo','inactive','agotado'].includes(activeRaw);
     const limitadoRaw=normalize(valueAt(row,'limitado'));const limitado=state.mapping.limitado===''?undefined:['si','yes','true','1','limitado','limitada'].includes(limitadoRaw);
