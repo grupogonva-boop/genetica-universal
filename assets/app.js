@@ -417,6 +417,9 @@ async function syncRemoteCatalog(){
     const merged=TOROS.map(base=>{const row=remote.get(base.codigo);if(!row)return null;remote.delete(base.codigo);return{...base,...row,codigo:base.codigo,foto:row.foto||base.foto};}).filter(Boolean);
     remote.forEach(row=>{if(row.activo!==false)merged.push(row);});
     TOROS=merged.filter(t=>t.activo!==false);
+    // El aviso del catálogo muestra la evaluación más reciente cargada.
+    const latest=TOROS.map(t=>window.FichaRender.evalDate(t)).filter(Boolean).sort((a,b)=>a.slice(3)+a.slice(0,2)<b.slice(3)+b.slice(0,2)?1:-1)[0];
+    const evalLabel=document.getElementById('catalogEvalDate');if(latest&&evalLabel)evalLabel.textContent=latest;
     renderTable();renderHero();
     if(document.getElementById('modalBack').classList.contains('open')){const t=currentToro();if(t)document.getElementById('fichaContent').innerHTML=window.FichaRender.renderFichaHTML(t,window.LINEAR_TRAITS,compareSelection.includes(t.codigo));}
     tryOpenSharedFicha();

@@ -68,6 +68,8 @@ const DISPONIBILIDAD_MAP={'sexado':'sex','convencional':'conv','sexado convencio
 const state={headers:[],rawRows:[],mapping:{},rows:[],errors:[],warnings:[],file:null,mode:'excel'};
 const $=selector=>document.querySelector(selector);
 const normalize=value=>String(value??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+// Una columna repetida con el nombre de un campo no se guarda como dato extra.
+const FIELD_LABELS=new Set(FIELDS.map(field=>normalize(field.label)));
 const cleanNumber=value=>{if(value===''||value==null)return null;const parsed=Number(String(value).replace(/[$,%\s]/g,'').replace(/,/g,''));return Number.isFinite(parsed)?parsed:null;};
 const cleanText=(value,max=220)=>String(value??'').trim().slice(0,max);
 const escapeHtml=value=>String(value??'').replace(/[&<>'"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
@@ -142,7 +144,17 @@ async function readWorkbook(file){
     $('#fileName').textContent=file.name;$('#fileMeta').textContent=`${state.rawRows.length} filas · hoja “${sheetName}” · ${(file.size/1024).toFixed(0)} KB`;$('#fileChip').hidden=false;drop.hidden=true;$('#mappingPanel').hidden=false;$('#previewPanel').hidden=false;
   }catch(error){status.textContent=error.message||'No fue posible leer el archivo.';}
 }
-function autoMap(){state.mapping={};const normalized=state.headers.map(normalize);FIELDS.forEach(field=>{const aliases=field.aliases.map(normalize);const exact=normalized.findIndex(header=>aliases.includes(header));const partial=normalized.findIndex(header=>aliases.some(alias=>header.includes(alias)||alias.includes(header)));state.mapping[field.key]=exact>=0?exact:(partial>=0?partial:'');});}
+// Primero el encabezado exacto (la etiqueta del campo o un alias); si no hay,
+// una coincidencia por palabras completas, para que alias cortos como "pl"
+// no atrapen columnas como "Sire (nombre completo)". Cada columna se usa una sola vez.
+function autoMap(){
+  state.mapping={};const normalized=state.headers.map(normalize),taken=new Set();
+  const wordsIn=(text,part)=>part&&` ${text} `.includes(` ${part} `);
+  const pick=test=>normalized.findIndex((header,index)=>!taken.has(index)&&test(header));
+  const assign=(field,index)=>{state.mapping[field.key]=index;taken.add(index);};
+  FIELDS.forEach(field=>{const names=[field.label,...field.aliases].map(normalize);const exact=pick(header=>names.includes(header));if(exact>=0)assign(field,exact);});
+  FIELDS.forEach(field=>{if(state.mapping[field.key]!==undefined)return;const aliases=field.aliases.map(normalize);const partial=pick(header=>aliases.some(alias=>wordsIn(header,alias)||wordsIn(alias,header)));state.mapping[field.key]=partial>=0?partial:'';if(partial>=0)taken.add(partial);});
+}
 function renderMapping(){
   $('#mappingGrid').innerHTML=FIELDS.map(field=>`<div class="map-field"><label>${field.label}${field.required?' <em>*</em>':''}<select data-field="${field.key}"><option value="">Sin asignar</option>${state.headers.map((header,index)=>`<option value="${index}" ${String(state.mapping[field.key])===String(index)?'selected':''}>${escapeHtml(header)}</option>`).join('')}</select></label></div>`).join('');
   document.querySelectorAll('[data-field]').forEach(select=>select.addEventListener('change',()=>{state.mapping[select.dataset.field]=select.value===''?'':Number(select.value);normalizeRows();}));
@@ -153,7 +165,7 @@ function normalizeRows(){
   state.rows=state.rawRows.map((row,index)=>{
     const codigo=cleanText(valueAt(row,'codigo'),60).toUpperCase(),nombre=cleanText(valueAt(row,'nombre'),120).toUpperCase();const rowErrors=[];
     if(!codigo)rowErrors.push('Falta código');if(!nombre)rowErrors.push('Falta nombre');if(codigo&&seen.has(codigo))rowErrors.push('Código duplicado');seen.add(codigo);
-    const genomic_data={};state.headers.forEach((header,col)=>{if(!used.has(col)&&!IGNORED_HEADERS.includes(normalize(header))&&cleanText(row[col])!=='')genomic_data[header]=cleanText(row[col],500);});
+    const genomic_data={};state.headers.forEach((header,col)=>{if(!used.has(col)&&!IGNORED_HEADERS.includes(normalize(header))&&!FIELD_LABELS.has(normalize(header))&&cleanText(row[col])!=='')genomic_data[header]=cleanText(row[col],500);});
     const activeRaw=normalize(valueAt(row,'activo'));const activo=!['no','false','0','inactivo','inactive','agotado'].includes(activeRaw);
     const limitadoRaw=normalize(valueAt(row,'limitado'));const limitado=state.mapping.limitado===''?undefined:['si','yes','true','1','limitado','limitada'].includes(limitadoRaw);
     const disponibilidadRaw=normalize(valueAt(row,'disponibilidad'));const disponibilidad=DISPONIBILIDAD_MAP[disponibilidadRaw]||(['sex','conv','conv-sex','s-conv','prox'].includes(disponibilidadRaw)?disponibilidadRaw:'');
