@@ -433,7 +433,7 @@ footer{padding:60px 0 38px;border-top:1px solid var(--border-soft);margin-top:20
 .hero-media .hero-picture-dark{display:none}
 [data-theme="dark"] .hero-media .hero-picture-light{display:none}
 [data-theme="dark"] .hero-media .hero-picture-dark{display:block}
-.hero-media img{object-fit:cover;object-position:66% center;filter:saturate(.94) contrast(1.02);transform:translate3d(var(--hero-shift-x),var(--hero-shift-y),0) scale(1.035);transition:transform .65s cubic-bezier(.2,.7,.2,1),filter .35s}
+.hero-media img{object-fit:cover;object-position:72% center;filter:saturate(.94) contrast(1.02);transform:translate3d(var(--hero-shift-x),var(--hero-shift-y),0) scale(1.035);transition:transform .65s cubic-bezier(.2,.7,.2,1),filter .35s}
 .hero-cinematic:hover .hero-media img{filter:saturate(1.02) contrast(1.03)}
 [data-theme="dark"] .hero-cinematic::before{background:linear-gradient(90deg,var(--bg) 0%,rgba(15,13,20,.98) 34%,rgba(15,13,20,.9) 50%,rgba(15,13,20,.48) 70%,rgba(15,13,20,.12) 91%),linear-gradient(0deg,var(--bg) 0%,transparent 24%)}
 [data-theme="dark"] .hero-media img{filter:brightness(.58) saturate(.82) contrast(1.08)}
